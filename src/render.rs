@@ -172,7 +172,7 @@ pub fn styles(buf: &gtk::TextBuffer) {
         tag("code")
             .family("Adwaita Mono,monospace")
             .scale(0.9)
-            .background("#303030"),
+            .background("#202022"),
     ] {
         table.add(&t.build());
     }
@@ -196,7 +196,7 @@ pub fn render(
         let mut end = buf.iter_at_offset(offset + 1);
         buf.delete(&mut start, &mut end);
         let anchor = buf.create_child_anchor(&mut start);
-        let panel = crate::blocks::Panel::new(block, app);
+        let panel = crate::blocks::Panel::new(offset, block, app);
         panel.attach(view, &anchor);
         panels.push(panel);
     }

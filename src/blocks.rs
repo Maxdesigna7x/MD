@@ -119,7 +119,8 @@ fn highlight(label: &gtk::Label, lang: &str, text: &str) {
 pub struct Panel {
     widget: gtk::Widget,
     columns: i32,
-    labels: Vec<gtk::Label>,
+    pub(crate) labels: Vec<gtk::Label>,
+    pub(crate) offset: i32,
 }
 fn label() -> gtk::Label {
     gtk::Label::builder()
@@ -131,13 +132,14 @@ fn label() -> gtk::Label {
         .build()
 }
 impl Panel {
-    pub fn new(block: Block, app: &std::rc::Weak<crate::App>) -> Self {
+    pub fn new(offset: i32, block: Block, app: &std::rc::Weak<crate::App>) -> Self {
         match block {
             Block::Code(lang, text) => {
                 let l = label();
                 l.add_css_class("snippet");
                 highlight(&l, &lang, &text);
                 Self {
+                    offset,
                     widget: l.clone().upcast(),
                     columns: 0,
                     labels: vec![l],
@@ -180,6 +182,7 @@ impl Panel {
                     }
                 }
                 Self {
+                    offset,
                     widget: gtk::ScrolledWindow::builder()
                         .child(&grid)
                         .propagate_natural_height(true)

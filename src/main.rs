@@ -1,4 +1,5 @@
 mod blocks;
+mod find;
 mod icons;
 mod images;
 mod render;
@@ -95,6 +96,7 @@ fn margin(width: i32) -> i32 {
     ((width - 840 + 1) / 2).max((width * 7 / 100).max(14))
 }
 struct App {
+    find: find::Find,
     weak: std::rc::Weak<App>,
     panels: RefCell<Vec<blocks::Panel>>,
     illustrations: RefCell<Vec<(i32, String)>>,
@@ -152,6 +154,7 @@ impl App {
         let w = self.right.hadjustment().page_size() as i32;
         self.layout(if w > 0 { w } else { 880 });
         adj.set_value(pos);
+        self.search(false);
     }
     fn layout(&self, width: i32) {
         if width <= 0 {
@@ -290,6 +293,9 @@ impl App {
         }
         if (prev != m && m != Edit) || self.pending.borrow().is_some() {
             self.refresh()
+        }
+        if m == Edit {
+            self.search(false)
         }
         if m != Read {
             self.editor.grab_focus();
@@ -480,11 +486,12 @@ fn build() -> Rc<App> {
     }
     bar.set_center_widget(Some(&modes));
     let end = gtk::Box::new(Horizontal, 3);
+    let find_btn = button("find", "Buscar (Ctrl+F)");
     let save_btn = button("save", "Guardar (Ctrl+S)");
     let min = button("min", "Minimizar");
     let max = button("max", "Maximizar o restaurar");
     let close = button("close", "Cerrar (Esc)");
-    for b in [&save_btn, &min, &max, &close] {
+    for b in [&find_btn, &save_btn, &min, &max, &close] {
         end.append(b)
     }
     bar.set_end_widget(Some(&end));
@@ -493,6 +500,8 @@ fn build() -> Rc<App> {
     win.set_titlebar(Some(&handle));
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     win.set_child(Some(&body));
+    let find = find::Find::new();
+    body.append(&find.bar);
     let welcome = gtk::Box::new(gtk::Orientation::Vertical, 12);
     welcome.set_valign(gtk::Align::Center);
     welcome.set_vexpand(true);
@@ -518,6 +527,7 @@ fn build() -> Rc<App> {
     panes.set_end_child(Some(&right));
     body.append(&panes);
     let app = Rc::new_cyclic(|weak| App {
+        find,
         weak: weak.clone(),
         panels: Default::default(),
         illustrations: Default::default(),
@@ -544,6 +554,14 @@ fn build() -> Rc<App> {
         let a = app.clone();
         b.connect_clicked(move |_| f(&a));
     };
+    app.find.connect(&app);
+    bind(&find_btn, |a| {
+        if a.find.visible() {
+            a.hide_find()
+        } else {
+            a.show_find()
+        }
+    });
     bind(&open, |a| a.open(None));
     bind(&pick, |a| a.open(None));
     bind(&app.save_btn, |a| a.save_async(false));
@@ -564,6 +582,9 @@ fn build() -> Rc<App> {
     app.editor.buffer().connect_changed(move |_| {
         if !a.dirty.replace(true) {
             a.title()
+        }
+        if a.mode.get() == Edit {
+            a.search(false)
         }
         if a.mode.get() == Split {
             if let Some(id) = a.pending.borrow_mut().take() {
@@ -602,12 +623,28 @@ fn build() -> Rc<App> {
     keys.connect_key_pressed(move |_, key, _, mods| {
         use gdk::Key as K;
         if key == K::Escape {
-            a.win.close()
+            if a.find.visible() {
+                a.hide_find()
+            } else {
+                a.win.close()
+            }
+        } else if a.find.visible()
+            && (key == K::F3
+                || (matches!(key, K::Return | K::KP_Enter)
+                    && gtk4::prelude::GtkWindowExt::focus(&a.win)
+                        .is_some_and(|w| w.is_ancestor(&a.find.input) || w == a.find.input)))
+        {
+            a.step(if mods.contains(gdk::ModifierType::SHIFT_MASK) {
+                -1
+            } else {
+                1
+            })
         } else if mods.contains(gdk::ModifierType::CONTROL_MASK) {
             match key {
                 K::_1 => a.mode(Read),
                 K::_2 => a.mode(Edit),
                 K::_3 => a.mode(Split),
+                K::f | K::F => a.show_find(),
                 K::o => a.open(None),
                 K::s | K::S => a.save_async(mods.contains(gdk::ModifierType::SHIFT_MASK)),
                 K::w | K::q => a.win.close(),
@@ -777,5 +814,10 @@ mod tests {
         a.editor.buffer().set_text("![Vista](lectura.png)");
         ctx.block_on(glib::timeout_future(Duration::from_millis(500)));
         assert!(a.reader.buffer().start_iter().paintable().is_some());
+        a.editor
+            .buffer()
+            .set_text("Café\n\n|Tema|\n|---|\n|café|\n\n~~~python\nprint(\"café\")\n~~~");
+        a.refresh();
+        find::check(&a);
     }
 }

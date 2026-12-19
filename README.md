@@ -16,9 +16,17 @@ Abre un archivo con **Abrir con → MD**, arrástralo a la ventana o ejecuta `md
 | Ctrl+2 | Escribir |
 | Ctrl+3 | Editar con vista previa en vivo |
 | Ctrl+O | Abrir |
+| Ctrl+F | Buscar en el documento, incluidas tablas y código |
+| Enter o F3 | Siguiente coincidencia |
+| Mayús+Enter o Mayús+F3 | Coincidencia anterior |
 | Ctrl+S | Guardar |
 | Ctrl+Mayús+S | Guardar como |
-| Esc o Ctrl+W | Cerrar |
+| Esc | Cerrar la búsqueda o, si está oculta, cerrar la ventana |
+| Ctrl+W | Cerrar la ventana |
+
+En la vista dividida, la búsqueda recorre la vista previa. Para buscar la sintaxis Markdown, cambia a escritura.
+
+![Búsqueda en una tabla](busqueda.png)
 
 ![Edición y vista previa](dividida.png)
 

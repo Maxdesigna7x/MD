@@ -18,10 +18,14 @@ textview text selection {background:#494949;color:white;}
 .reader {font-size:17px;}
 .editor {font:15px "Adwaita Mono", monospace;}
 paned > separator {background:#333; min-width:1px;}
-.table { background:#444448; padding:1px; }
+.table { background:#353537; padding:1px; }
 .table label {padding:8px 12px; font-size:16px;}
-.table .heading {font-weight:700; background:#2a2a2d; color:white;}
-.table .odd {background:#19191b;}
-.table .even {background:#242426;}
+.table .heading {font-weight:700; background:#222224; color:white;}
+.table .odd {background:#171718;}
+.table .even {background:#1d1d1f;}
 .table link {color:#abd5ff;}
-.snippet {background:#252528; border-radius:7px; padding:14px 16px; font:15px "Adwaita Mono", monospace; color:#e2e2e2;}
+.snippet {background:#1e1e20; border-radius:7px; padding:14px 16px; font:15px "Adwaita Mono", monospace; color:#e2e2e2;}
+.find {padding:6px 14px; border-bottom:1px solid #292929;}
+.find entry {background:#202022; color:#eee; border:1px solid #383838; border-radius:7px; min-height:30px; padding:0 10px; box-shadow:none;}
+.find entry:focus-within {border-color:#757575;}
+.find label {color:#bbb; font-size:13px;}

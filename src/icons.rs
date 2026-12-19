@@ -28,6 +28,13 @@ pub fn icon(kind: &'static str, size: i32) -> gtk::DrawingArea {
             let _ = c.stroke();
         };
         match kind {
+            "find" => {
+                c.arc(10., 10., 6.8, 0., std::f64::consts::TAU);
+                let _ = c.stroke();
+                path(&[(15, 15), (21, 21)])
+            }
+            "prev" => path(&[(6, 15), (12, 9), (18, 15)]),
+            "next" => path(&[(6, 9), (12, 15), (18, 9)]),
             "open" => {
                 path(&[(2, 19), (2, 5), (9, 5), (11, 8), (20, 8), (20, 11)]);
                 path(&[(2, 19), (5, 11), (22, 11), (19, 19), (2, 19)])
