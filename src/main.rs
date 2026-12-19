@@ -177,6 +177,27 @@ impl App {
             column - 2,
         );
     }
+    fn link_at(&self, x: f64, y: f64) -> Option<usize> {
+        let (x, y) =
+            self.reader
+                .window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+        // Hit-test the character itself, including the right half of the final glyph.
+        let (iter, _) = self.reader.iter_at_position(x, y)?;
+        let pos = iter.offset();
+        let links = self.links.borrow();
+        let i = links.partition_point(|(_, end, _)| *end <= pos);
+        links
+            .get(i)
+            .filter(|(start, _, _)| *start <= pos)
+            .map(|_| i)
+    }
+    fn hover(&self, position: Option<(f64, f64)>) {
+        let link = position.and_then(|(x, y)| self.link_at(x, y)).is_some();
+        let name = if link { "pointer" } else { "text" };
+        if self.reader.cursor().and_then(|c| c.name()).as_deref() != Some(name) {
+            self.reader.set_cursor_from_name(Some(name));
+        }
+    }
     fn follow(&self, url: &str) {
         use std::ffi::OsStr;
         let spawn = |args: &[&OsStr]| {
@@ -681,19 +702,36 @@ fn build() -> Rc<App> {
         if n != 1 || a.reader.buffer().has_selection() {
             return;
         }
-        let (x, y) =
-            a.reader
-                .window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
-        let Some(i) = a.reader.iter_at_location(x, y) else {
-            return;
-        };
-        if let Some((_, _, url)) = a
-            .links
-            .borrow()
-            .iter()
-            .find(|(l, r, _)| (*l..*r).contains(&i.offset()))
+        if let Some(i) = a.link_at(x, y) {
+            a.follow(&a.links.borrow()[i].2);
+        }
+    });
+    // Embedded table labels handle their own native GTK links.
+    let motion = gtk::EventControllerMotion::new();
+    let position = Rc::new(Cell::new(None));
+    let pointer = position.clone();
+    let weak = app.weak.clone();
+    motion.connect_motion(move |_, x, y| {
+        pointer.set(Some((x, y)));
+        if let Some(a) = weak.upgrade() {
+            a.hover(pointer.get())
+        }
+    });
+    let pointer = position.clone();
+    let weak = app.weak.clone();
+    motion.connect_leave(move |_| {
+        pointer.set(None);
+        if let Some(a) = weak.upgrade() {
+            a.hover(None)
+        }
+    });
+    app.reader.add_controller(motion);
+    let weak = app.weak.clone();
+    app.right.vadjustment().connect_value_changed(move |_| {
+        if let Some(pos) = position.get()
+            && let Some(a) = weak.upgrade()
         {
-            a.follow(url);
+            a.hover(Some(pos));
         }
     });
     let weak = Rc::downgrade(&app);
@@ -828,5 +866,28 @@ mod tests {
         find::check(&a);
         a.mode(Split);
         scroll::check(&a);
+        a.editor.buffer().set_text(
+            "Antes [café](Ejemplo.md) después\n\n| Sitio |\n| --- |\n| [Ver](Ejemplo.md) |",
+        );
+        a.refresh();
+        a.win.present();
+        ctx.block_on(glib::timeout_future(Duration::from_millis(180)));
+        let point = |offset| {
+            let r = a
+                .reader
+                .iter_location(&a.reader.buffer().iter_at_offset(offset));
+            let (x, y) = a.reader.buffer_to_window_coords(
+                gtk::TextWindowType::Widget,
+                r.x() + r.width() * 3 / 4,
+                r.y() + r.height() / 2,
+            );
+            (x as f64, y as f64)
+        };
+        for (offset, name) in [(6, "pointer"), (9, "pointer"), (10, "text"), (2, "text")] {
+            a.hover(Some(point(offset)));
+            assert_eq!(a.reader.cursor().unwrap().name().as_deref(), Some(name));
+        }
+        assert!(a.panels.borrow()[0].labels[1].label().contains("href="));
+        a.win.set_visible(false);
     }
 }
