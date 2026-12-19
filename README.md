@@ -1,6 +1,6 @@
 # MD
 
-Lector y editor de Markdown y texto plano para Linux, hecho con Rust, GTK4 y pulldown-cmark. Cada archivo se abre en lectura, incluso si el anterior estaba en edición. La ventana usa un tema oscuro con esquinas de 12 px.
+Lector y editor de Markdown y texto plano para Linux, hecho con Rust, GTK4 y pulldown-cmark. Los archivos Markdown se abren en lectura y los de texto plano se abren directamente en escritura. La ventana usa un tema oscuro con esquinas de 12 px.
 
 La columna de lectura se centra y se limita a 840 px. Los márgenes se reducen con la ventana, también en vista dividida. Prueba [este documento](Prueba.md) para ver tablas y código.
 
@@ -10,13 +10,13 @@ La columna de lectura se centra y se limita a 840 px. Los márgenes se reducen c
 
 Abre un archivo con **Abrir con → MD**, arrástralo a la ventana o ejecuta `md ruta/archivo.md`. También puedes ejecutar `md notas.txt`. Sin argumentos puedes abrir un archivo o pulsar el lápiz para comenzar un documento nuevo.
 
-MD reconoce la extensión `.txt` sin distinguir mayúsculas. Muestra literalmente los símbolos, los espacios, las líneas vacías y las tabulaciones en lectura y vista dividida. Los archivos deben estar en UTF-8. Con **Guardar como** puedes cambiar entre `.txt` y `.md` cambiando la extensión. El texto fuente se conserva y la vista previa se adapta al nuevo formato.
+MD reconoce la extensión `.txt` sin distinguir mayúsculas. En estos archivos solo está disponible la escritura. El selector de vistas se oculta y Ctrl+1 y Ctrl+3 no cambian el modo. Los archivos deben estar en UTF-8. Con **Guardar como** puedes cambiar entre `.txt` y `.md` cambiando la extensión. El texto fuente se conserva y las vistas disponibles se adaptan al nuevo formato.
 
 | Atajo | Acción |
 | --- | --- |
-| Ctrl+1 | Leer |
+| Ctrl+1 | Leer (solo Markdown) |
 | Ctrl+2 | Escribir |
-| Ctrl+3 | Editar con vista previa en vivo |
+| Ctrl+3 | Editar con vista previa en vivo (solo Markdown) |
 | Ctrl+O | Abrir |
 | Ctrl+F | Buscar en el documento, incluidas tablas y código |
 | Enter o F3 | Siguiente coincidencia |

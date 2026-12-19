@@ -118,6 +118,7 @@ struct App {
     right: gtk::ScrolledWindow,
     welcome: gtk::Box,
     panes: gtk::Paned,
+    modes: gtk::Box,
     buttons: [gtk::Button; 3],
     save_btn: gtk::Button,
     mode: Cell<Mode>,
@@ -157,28 +158,13 @@ impl App {
         self.queue_sync();
         let adj = self.right.vadjustment();
         let pos = adj.value();
-        let source = self.source();
-        let plain = self.doc.borrow().plain();
-        self.reader.set_monospace(plain);
-        self.reader
-            .set_pixels_below_lines(if plain { 4 } else { 10 });
-        let (links, images, panels) = if plain {
-            // Preserve literal characters and match line positions in split view.
-            self.reader.buffer().set_text(&source);
-            self.reader.set_cursor_from_name(Some("text"));
-            let mut offset = 0;
-            let anchors = source
-                .split_inclusive('\n')
-                .map(|line| {
-                    let start = offset;
-                    offset += line.chars().count() as i32;
-                    [start, start]
-                })
-                .collect();
-            self.sync.anchors.replace(anchors);
+        let (links, images, panels) = if self.doc.borrow().plain() {
+            // Release the previous Markdown preview without duplicating the TXT buffer.
+            self.reader.buffer().set_text("");
+            self.sync.anchors.borrow_mut().clear();
             (Vec::new(), Vec::new(), Vec::new())
         } else {
-            render::render(&self.reader, &source, &self.weak)
+            render::render(&self.reader, &self.source(), &self.weak)
         };
         self.links.replace(links);
         self.panels.replace(panels);
@@ -325,6 +311,10 @@ impl App {
         }
     }
     fn mode(&self, m: Mode) {
+        let plain = self.doc.borrow().plain();
+        self.modes.set_visible(!plain);
+        self.modes.set_sensitive(!plain);
+        let m = if plain { Edit } else { m };
         let prev = self.mode.replace(m);
         let empty =
             self.doc.borrow().path.is_none() && self.editor.buffer().char_count() == 0 && m == Read;
@@ -423,6 +413,7 @@ impl App {
         self.dirty.set(false);
         self.title();
         if was_plain != self.doc.borrow().plain() {
+            self.mode(Edit);
             self.refresh();
         }
         true
@@ -462,9 +453,14 @@ impl App {
                 buf.place_cursor(&buf.start_iter());
                 self.dirty.set(false);
                 self.title();
-                self.mode.set(Read);
+                let initial = if self.doc.borrow().plain() {
+                    Edit
+                } else {
+                    Read
+                };
+                self.mode.set(initial);
                 self.refresh();
-                self.mode(Read);
+                self.mode(initial);
                 for pane in [&self.left, &self.right] {
                     pane.vadjustment().set_value(0.)
                 }
@@ -610,6 +606,7 @@ fn build() -> Rc<App> {
         right,
         reader,
         editor,
+        modes,
         buttons,
         save_btn,
         mode: Cell::new(Read),
@@ -938,13 +935,17 @@ mod tests {
         fs::write(&txt, format!("\u{feff}{}", literal.replace('\n', "\r\n"))).unwrap();
         a.load(&txt);
         assert_eq!(a.source(), literal);
-        assert_eq!(b.text(&b.start_iter(), &b.end_iter(), true), literal);
+        assert!(a.mode.get() == Edit && !a.modes.is_visible() && !a.modes.is_sensitive());
+        assert!(a.left.is_visible() && !a.right.is_visible());
+        assert_eq!(b.char_count(), 0);
+        for request in [Read, Split] {
+            a.mode(request);
+            assert!(a.mode.get() == Edit && a.left.is_visible() && !a.right.is_visible());
+        }
         assert!(a.links.borrow().is_empty() && a.panels.borrow().is_empty());
         assert!(a.illustrations.borrow().is_empty());
-        a.mode(Split);
         a.editor.buffer().set_text("**literal**\n\n  final  ");
-        a.refresh();
-        assert_eq!(b.text(&b.start_iter(), &b.end_iter(), true), a.source());
+        assert!(a.pending.borrow().is_none());
         assert!(ctx.block_on(a.save(false)));
         assert_eq!(
             fs::read_to_string(&txt).unwrap(),
@@ -953,6 +954,9 @@ mod tests {
         fs::remove_file(txt).unwrap();
         fs::write(&path, "**literal**").unwrap();
         a.load(&path);
+        assert!(a.mode.get() == Read && a.modes.is_visible() && a.modes.is_sensitive());
+        a.mode(Split);
+        assert!(a.left.is_visible() && a.right.is_visible());
         assert_eq!(b.text(&b.start_iter(), &b.end_iter(), true), "literal\n");
         fs::remove_file(path).unwrap();
         a.win.set_visible(false);
