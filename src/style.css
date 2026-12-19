@@ -1,0 +1,20 @@
+window.background { background: #131313; color:#eee; border-radius: 12px; }
+window.maximized {border-radius:0;}
+window.background .titlebar {background: transparent; border:none; box-shadow:none;}
+.bar {padding: 10px 14px; border-bottom:1px solid #2b2b2b;}
+.name {font-size:14px; font-weight:600; margin-left:6px;}
+button { background:transparent; border:none; border-radius:8px; box-shadow:none; text-shadow:none; color:#bbb; padding:0; min-height:32px; min-width:32px; transition:background-color 60ms;}
+button:hover { background:#333334; color:white; }
+button:disabled {color:#555;}
+.modes {background:#242424; border-radius:10px; padding:3px;}
+.modes button { min-width:43px; min-height:29px; }
+.modes button.selected, .primary {background:#e2e2e2; color:#141414;}
+.primary {padding:4px 18px; font-weight:600; font-size:14px;}
+.primary:hover {background:white; color:#141414;}
+.welcome {font-size:23px; font-weight:650;}
+.caption {color:#aaa; font-size:15px;}
+textview, textview text {background:transparent; color:#dedede; caret-color:white;}
+textview text selection {background:#494949;color:white;}
+.reader {font-size:17px;}
+.editor {font:15px "Adwaita Mono", monospace;}
+paned > separator {background:#333; min-width:1px;}
