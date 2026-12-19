@@ -3,6 +3,7 @@ use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 #[derive(Default)]
 struct Page {
+    anchors: crate::scroll::Anchors,
     blocks: Vec<(i32, crate::blocks::Block)>,
     images: Vec<(i32, String)>,
     text: String,
@@ -34,8 +35,27 @@ fn parse(source: &str) -> Page {
 
     let options =
         Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS;
-    let mut events = Parser::new_ext(source, options);
-    while let Some(event) = events.next() {
+    let mut events = Parser::new_ext(source, options).into_offset_iter();
+    let (mut byte, mut chars) = (0, 0);
+    while let Some((event, range)) = events.next() {
+        if matches!(
+            event,
+            Event::Start(
+                Tag::Paragraph
+                    | Tag::Heading { .. }
+                    | Tag::CodeBlock(_)
+                    | Tag::Table(_)
+                    | Tag::Item
+                    | Tag::BlockQuote(_)
+            ) | Event::Rule
+        ) && range.start >= byte
+            && (p.text.is_empty() || p.text.ends_with('\n'))
+            && p.anchors.last().is_none_or(|pair| pair[1] < p.offset)
+        {
+            chars += source[byte..range.start].chars().count() as i32;
+            byte = range.start;
+            p.anchors.push([chars, p.offset]);
+        }
         match event {
             Event::Start(tag) => {
                 let mut url = None;
@@ -67,9 +87,10 @@ fn parse(source: &str) -> Page {
                     }
                     Tag::CodeBlock(_) | Tag::Table(_) => {
                         p.line();
+                        let mut inner = events.by_ref().map(|(e, _)| e);
                         let block = match tag {
-                            Tag::CodeBlock(kind) => crate::blocks::code(kind, &mut events),
-                            Tag::Table(align) => crate::blocks::table(align, &mut events),
+                            Tag::CodeBlock(kind) => crate::blocks::code(kind, &mut inner),
+                            Tag::Table(align) => crate::blocks::table(align, &mut inner),
                             _ => unreachable!(),
                         };
                         p.blocks.push((p.offset, block));
@@ -186,6 +207,9 @@ pub fn render(
 ) -> (Links, Vec<(i32, String)>, Vec<crate::blocks::Panel>) {
     let buf = view.buffer();
     let p = parse(source);
+    if let Some(a) = app.upgrade() {
+        a.sync.anchors.replace(p.anchors);
+    }
     buf.set_text(&p.text);
     for (a, b, name) in p.spans {
         buf.apply_tag_by_name(name, &buf.iter_at_offset(a), &buf.iter_at_offset(b));

@@ -28,6 +28,8 @@ En la vista dividida, la búsqueda recorre la vista previa. Para buscar la sinta
 
 ![Búsqueda en una tabla](busqueda.png)
 
+En vista dividida, desplazar cualquiera de los dos paneles mueve el otro hasta el bloque correspondiente. Al escribir, la vista previa sigue al cursor. Dentro de bloques largos la posición se estima según la altura del contenido en cada panel.
+
 ![Edición y vista previa](dividida.png)
 
 Un punto junto al nombre indica cambios sin guardar. MD pregunta antes de cerrar o reemplazar el documento y comprueba la versión del archivo al guardar mediante GIO.

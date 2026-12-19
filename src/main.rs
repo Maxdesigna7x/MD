@@ -3,6 +3,7 @@ mod find;
 mod icons;
 mod images;
 mod render;
+mod scroll;
 use gtk4::{
     self as gtk, Orientation::Horizontal, ResponseType as Response, gdk, gio, glib, prelude::*,
 };
@@ -96,6 +97,7 @@ fn margin(width: i32) -> i32 {
     ((width - 840 + 1) / 2).max((width * 7 / 100).max(14))
 }
 struct App {
+    sync: scroll::Sync,
     find: find::Find,
     weak: std::rc::Weak<App>,
     panels: RefCell<Vec<blocks::Panel>>,
@@ -145,6 +147,7 @@ impl App {
         if let Some(id) = self.pending.borrow_mut().take() {
             id.remove()
         }
+        self.queue_sync();
         let adj = self.right.vadjustment();
         let pos = adj.value();
         let (links, images, panels) = render::render(&self.reader, &self.source(), &self.weak);
@@ -289,6 +292,7 @@ impl App {
         }
 
         if m == Split && prev != Split {
+            self.enter_split(prev);
             self.panes.set_position(self.win.width().max(600) / 2)
         }
         if (prev != m && m != Edit) || self.pending.borrow().is_some() {
@@ -528,6 +532,7 @@ fn build() -> Rc<App> {
     body.append(&panes);
     let app = Rc::new_cyclic(|weak| App {
         find,
+        sync: Default::default(),
         weak: weak.clone(),
         panels: Default::default(),
         illustrations: Default::default(),
@@ -554,6 +559,7 @@ fn build() -> Rc<App> {
         let a = app.clone();
         b.connect_clicked(move |_| f(&a));
     };
+    app.connect_scroll();
     app.find.connect(&app);
     bind(&find_btn, |a| {
         if a.find.visible() {
@@ -595,6 +601,7 @@ fn build() -> Rc<App> {
                 Duration::from_millis(85),
                 move || {
                     other.pending.take();
+                    other.follow_edit();
                     other.refresh()
                 },
             )));
@@ -819,5 +826,7 @@ mod tests {
             .set_text("Café\n\n|Tema|\n|---|\n|café|\n\n~~~python\nprint(\"café\")\n~~~");
         a.refresh();
         find::check(&a);
+        a.mode(Split);
+        scroll::check(&a);
     }
 }
