@@ -5,7 +5,8 @@ cargo build --release --locked
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 bin="$HOME/.local/bin/md"
 install -Dm755 "${CARGO_TARGET_DIR:-target}/release/md" "$bin"
-install -Dm644 md.svg "$data/icons/hicolor/scalable/apps/md.svg"
+install -Dm644 md.png "$data/icons/hicolor/512x512/apps/md.png"
+rm -f "$data/icons/hicolor/scalable/apps/md.svg"
 touch "$data/icons/hicolor"
 mkdir -p "$data/applications"
 cat >"$data/applications/md.desktop" <<DESKTOP

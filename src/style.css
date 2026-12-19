@@ -18,3 +18,10 @@ textview text selection {background:#494949;color:white;}
 .reader {font-size:17px;}
 .editor {font:15px "Adwaita Mono", monospace;}
 paned > separator {background:#333; min-width:1px;}
+.table { background:#444448; padding:1px; }
+.table label {padding:8px 12px; font-size:16px;}
+.table .heading {font-weight:700; background:#2a2a2d; color:white;}
+.table .odd {background:#19191b;}
+.table .even {background:#242426;}
+.table link {color:#abd5ff;}
+.snippet {background:#252528; border-radius:7px; padding:14px 16px; font:15px "Adwaita Mono", monospace; color:#e2e2e2;}

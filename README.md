@@ -2,6 +2,8 @@
 
 Lector y editor de Markdown para Linux, hecho con Rust, GTK4 y pulldown-cmark. Cada archivo se abre en lectura, incluso si el anterior estaba en edición. La ventana usa un tema oscuro con esquinas de 12 px.
 
+La columna de lectura se centra y se limita a 840 px. Los márgenes se reducen con la ventana, también en vista dividida. Prueba [este documento](Prueba.md) para ver tablas y código.
+
 ![Lectura en MD](lectura.png)
 
 ## Uso
@@ -22,11 +24,11 @@ Abre un archivo con **Abrir con → MD**, arrástralo a la ventana o ejecuta `md
 
 Un punto junto al nombre indica cambios sin guardar. MD pregunta antes de cerrar o reemplazar el documento y comprueba la versión del archivo al guardar mediante GIO.
 
-Admite texto UTF-8, títulos, listas, tareas, citas, énfasis, enlaces web y a otros documentos Markdown, código y tablas sencillas con columnas tabuladas. El HTML se muestra como texto. Las ilustraciones locales con rutas relativas se cargan en segundo plano si hay un decodificador disponible para PNG, JPEG, GIF o WebP. Los límites por imagen son 24 MiB y 32 megapíxeles. Las imágenes remotas se representan con su texto alternativo. MD no descarga recursos ni deja un proceso residente.
+Admite texto UTF-8, títulos, listas, tareas, citas, énfasis, enlaces web y a otros documentos Markdown, código y tablas con celdas, alineación y filas alternadas. Los bloques de código de hasta 128 KiB con lenguaje reconocido se resaltan con GtkSourceView. Los enlaces Markdown se abren en otra ventana de MD. Para enlaces HTTP y HTTPS se solicita una ventana nueva en Chrome, Chromium, Brave o Firefox. Otros navegadores usan su configuración predeterminada. El HTML se muestra como texto. Las ilustraciones locales con rutas relativas se cargan en segundo plano si hay un decodificador disponible para PNG, JPEG, GIF o WebP. Los límites por imagen son 24 MiB y 32 megapíxeles. Las imágenes remotas se representan con su texto alternativo. MD no descarga recursos ni deja un proceso residente.
 
 ## Instalar
 
-Requiere Rust estable reciente, Cargo, pkg-config y las bibliotecas de desarrollo GTK4. En Arch Linux instala Rust y los paquetes `gtk4`, `pkgconf` y `base-devel`.
+Requiere Rust estable reciente, Cargo, pkg-config y las bibliotecas de desarrollo de GTK4 y GtkSourceView 5. En Arch Linux instala Rust y los paquetes `gtk4`, `gtksourceview5`, `pkgconf` y `base-devel`.
 
 ```sh
 ./install.sh
@@ -50,6 +52,6 @@ El modo de medición imprime los milisegundos desde el inicio de la función pri
 
 ```sh
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
-rm -f "$HOME/.local/bin/md" "$data/applications/md.desktop" "$data/icons/hicolor/scalable/apps/md.svg"
+rm -f "$HOME/.local/bin/md" "$data/applications/md.desktop" "$data/icons/hicolor/512x512/apps/md.png"
 update-desktop-database "$data/applications"
 ```

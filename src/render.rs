@@ -3,6 +3,7 @@ use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 #[derive(Default)]
 struct Page {
+    blocks: Vec<(i32, crate::blocks::Block)>,
     images: Vec<(i32, String)>,
     text: String,
     offset: i32,
@@ -30,10 +31,11 @@ fn parse(source: &str) -> Page {
     let mut p = Page::default();
     let mut stack = Vec::new();
     let mut lists = Vec::new();
-    let mut cell = 0;
+
     let options =
         Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS;
-    for event in Parser::new_ext(source, options) {
+    let mut events = Parser::new_ext(source, options);
+    while let Some(event) = events.next() {
         match event {
             Event::Start(tag) => {
                 let mut url = None;
@@ -63,9 +65,16 @@ fn parse(source: &str) -> Page {
                         p.push("┃  ");
                         "quote"
                     }
-                    Tag::CodeBlock(_) => {
+                    Tag::CodeBlock(_) | Tag::Table(_) => {
                         p.line();
-                        "block"
+                        let block = match tag {
+                            Tag::CodeBlock(kind) => crate::blocks::code(kind, &mut events),
+                            Tag::Table(align) => crate::blocks::table(align, &mut events),
+                            _ => unreachable!(),
+                        };
+                        p.blocks.push((p.offset, block));
+                        p.push("\u{fffc}\n");
+                        continue;
                     }
                     Tag::List(n) => {
                         p.line();
@@ -81,25 +90,6 @@ fn parse(source: &str) -> Page {
                         } else {
                             p.styled("•   ", "muted")
                         }
-                        ""
-                    }
-                    Tag::Table(_) => {
-                        p.line();
-                        "table"
-                    }
-                    Tag::TableHead => {
-                        cell = 0;
-                        "head"
-                    }
-                    Tag::TableRow => {
-                        cell = 0;
-                        ""
-                    }
-                    Tag::TableCell => {
-                        if cell > 0 {
-                            p.push("\t")
-                        }
-                        cell += 1;
                         ""
                     }
                     _ => "",
@@ -169,8 +159,6 @@ pub fn styles(buf: &gtk::TextBuffer) {
         );
     }
     for t in [
-        tag("table").family("Adwaita Mono,monospace").scale(0.91),
-        tag("head").weight(700).paragraph_background("#262626"),
         tag("quote")
             .foreground("#b9b9b9")
             .style(gtk::pango::Style::Italic),
@@ -179,14 +167,8 @@ pub fn styles(buf: &gtk::TextBuffer) {
         tag("italic").style(gtk::pango::Style::Italic),
         tag("strike").strikethrough(true),
         tag("link")
-            .foreground("#ededed")
+            .foreground("#abd5ff")
             .underline(gtk::pango::Underline::Single),
-        tag("block")
-            .family("Adwaita Mono,monospace")
-            .scale(0.9)
-            .paragraph_background("#232323")
-            .pixels_below_lines(5)
-            .pixels_above_lines(5),
         tag("code")
             .family("Adwaita Mono,monospace")
             .scale(0.9)
@@ -197,13 +179,28 @@ pub fn styles(buf: &gtk::TextBuffer) {
 }
 
 pub type Links = Vec<(i32, i32, String)>;
-pub fn render(buf: &gtk::TextBuffer, source: &str) -> (Links, Vec<(i32, String)>) {
+pub fn render(
+    view: &gtk::TextView,
+    source: &str,
+    app: &std::rc::Weak<crate::App>,
+) -> (Links, Vec<(i32, String)>, Vec<crate::blocks::Panel>) {
+    let buf = view.buffer();
     let p = parse(source);
     buf.set_text(&p.text);
     for (a, b, name) in p.spans {
         buf.apply_tag_by_name(name, &buf.iter_at_offset(a), &buf.iter_at_offset(b));
     }
-    (p.links, p.images)
+    let mut panels = Vec::new();
+    for (offset, block) in p.blocks {
+        let mut start = buf.iter_at_offset(offset);
+        let mut end = buf.iter_at_offset(offset + 1);
+        buf.delete(&mut start, &mut end);
+        let anchor = buf.create_child_anchor(&mut start);
+        let panel = crate::blocks::Panel::new(block, app);
+        panel.attach(view, &anchor);
+        panels.push(panel);
+    }
+    (p.links, p.images, panels)
 }
 
 #[cfg(test)]
@@ -222,8 +219,19 @@ mod tests {
         assert_eq!(p.text, "☑  café\n☐  té\n3.  uno\n4.  dos\n");
     }
     #[test]
+    fn table_and_links() {
+        let p = parse("| A | B |\n| --- | ---: |\n| café | **sí** |\n\n[leer](Otro.md)");
+        let crate::blocks::Block::Table(align, rows) = &p.blocks[0].1 else {
+            panic!()
+        };
+        assert_eq!(rows[1], ["café", "<b>sí</b>"]);
+        assert_eq!(align[1], pulldown_cmark::Alignment::Right);
+        assert_eq!(p.links[0].0, 2);
+    }
+    #[test]
     fn code() {
         let p = parse("~~~\n**literal**\n~~~\n\n`a+b`");
-        assert_eq!(p.text, "**literal**\na+b\n");
+        assert_eq!(p.text, "\u{fffc}\na+b\n");
+        assert!(matches!(&p.blocks[0].1,crate::blocks::Block::Code(_,s) if s=="**literal**"));
     }
 }

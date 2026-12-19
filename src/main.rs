@@ -1,3 +1,4 @@
+mod blocks;
 mod icons;
 mod images;
 mod render;
@@ -90,7 +91,13 @@ impl Document {
         Ok(())
     }
 }
+fn margin(width: i32) -> i32 {
+    ((width - 840 + 1) / 2).max((width * 7 / 100).max(14))
+}
 struct App {
+    weak: std::rc::Weak<App>,
+    panels: RefCell<Vec<blocks::Panel>>,
+    illustrations: RefCell<Vec<(i32, String)>>,
     win: gtk::Window,
     name: gtk::Label,
     doc: RefCell<Document>,
@@ -138,21 +145,128 @@ impl App {
         }
         let adj = self.right.vadjustment();
         let pos = adj.value();
-        let buf = self.reader.buffer();
-        let (links, images) = render::render(&buf, &self.source());
+        let (links, images, panels) = render::render(&self.reader, &self.source(), &self.weak);
         self.links.replace(links);
-        let width = if self.mode.get() == Split {
-            self.panes.position()
-        } else {
-            self.win.width().max(880)
-        };
-        self.images.show(
-            &buf,
-            self.doc.borrow().path.as_deref(),
-            images,
-            (width - 80).clamp(140, 800),
-        );
+        self.panels.replace(panels);
+        self.illustrations.replace(images);
+        let w = self.right.hadjustment().page_size() as i32;
+        self.layout(if w > 0 { w } else { 880 });
         adj.set_value(pos);
+    }
+    fn layout(&self, width: i32) {
+        if width <= 0 {
+            return;
+        }
+        let side = margin(width);
+        self.reader.set_left_margin(side);
+        self.reader.set_right_margin(side);
+        let column = (width - 2 * side).max(48);
+        for panel in self.panels.borrow().iter() {
+            panel.resize(column)
+        }
+        self.images.show(
+            &self.reader.buffer(),
+            self.doc.borrow().path.as_deref(),
+            self.illustrations.borrow().clone(),
+            column - 2,
+        );
+    }
+    fn follow(&self, url: &str) {
+        use std::ffi::OsStr;
+        let spawn = |args: &[&OsStr]| {
+            if let Err(e) = gio::Subprocess::newv(args, gio::SubprocessFlags::NONE) {
+                self.error(&e.to_string())
+            }
+        };
+        if url.starts_with("https://") || url.starts_with("http://") {
+            if let Some(browser) = gio::AppInfo::default_for_uri_scheme("https") {
+                let exe = browser.executable();
+                let name = exe.file_name().unwrap_or_default().to_string_lossy();
+                let flag = match name.as_ref() {
+                    "google-chrome-stable"
+                    | "google-chrome"
+                    | "chromium"
+                    | "brave-browser"
+                    | "chromium-browser" => "--new-window",
+                    "firefox" | "firefox-esr" => "-new-window",
+                    _ => "",
+                };
+                if !flag.is_empty() {
+                    spawn(&[exe.as_os_str(), flag.as_ref(), url.as_ref()]);
+                    return;
+                }
+            }
+            if let Err(e) = gio::AppInfo::launch_default_for_uri(url, gio::AppLaunchContext::NONE) {
+                self.error(&e.to_string())
+            }
+            return;
+        }
+        let doc = self.doc.borrow();
+        let Some(current) = doc.path.as_deref() else {
+            return;
+        };
+        let Some(raw) =
+            glib::uri_unescape_string(url.split(['#', '?']).next().unwrap_or(""), None::<&str>)
+        else {
+            return;
+        };
+        let file = if raw.is_empty() {
+            current.to_owned()
+        } else if raw.starts_with("file://") {
+            let Some(path) = gio::File::for_uri(&raw).path() else {
+                return;
+            };
+            path
+        } else {
+            current
+                .parent()
+                .unwrap_or(Path::new("."))
+                .join(raw.as_str())
+        };
+        if matches!(
+            file.extension()
+                .and_then(OsStr::to_str)
+                .unwrap_or("")
+                .to_ascii_lowercase()
+                .as_str(),
+            "md" | "markdown" | "mdown"
+        ) {
+            if let Ok(exe) = std::env::current_exe() {
+                let anchor = url.split_once('#').map(|(_, id)| id).unwrap_or("");
+                spawn(&[exe.as_os_str(), file.as_os_str(), anchor.as_ref()])
+            }
+        }
+    }
+    fn jump(&self, anchor: &str) {
+        let Some(anchor) = glib::uri_unescape_string(anchor, None::<&str>) else {
+            return;
+        };
+        let buf = self.reader.buffer();
+        let mut it = buf.start_iter();
+        loop {
+            if it
+                .tags()
+                .iter()
+                .any(|t| matches!(t.name().as_deref(), Some("h1" | "h2" | "h3")))
+            {
+                let mut end = it;
+                end.forward_to_line_end();
+                let title = buf.text(&it, &end, true);
+                let slug: String = title
+                    .to_lowercase()
+                    .chars()
+                    .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+                    .map(|c| if c == ' ' { '-' } else { c })
+                    .collect();
+                if slug == anchor.to_lowercase() {
+                    self.reader.scroll_to_iter(&mut it, 0., true, 0., 0.);
+                    return;
+                }
+            }
+            if !it.forward_line() {
+                break;
+            }
+        }
     }
     fn mode(&self, m: Mode) {
         let prev = self.mode.replace(m);
@@ -315,8 +429,8 @@ fn pane(edit: bool) -> (gtk::ScrolledWindow, gtk::TextView) {
         .wrap_mode(gtk::WrapMode::WordChar)
         .left_margin(36)
         .right_margin(36)
-        .top_margin(25)
-        .bottom_margin(36)
+        .top_margin(if edit { 25 } else { 32 })
+        .bottom_margin(56)
         .pixels_inside_wrap(5)
         .pixels_below_lines(if edit { 4 } else { 10 })
         .build();
@@ -330,7 +444,7 @@ fn pane(edit: bool) -> (gtk::ScrolledWindow, gtk::TextView) {
             .child(&v)
             .hexpand(true)
             .vexpand(true)
-            .hscrollbar_policy(gtk::PolicyType::Never)
+            .hscrollbar_policy(gtk::PolicyType::External)
             .build(),
         v,
     )
@@ -403,7 +517,10 @@ fn build() -> Rc<App> {
     panes.set_start_child(Some(&left));
     panes.set_end_child(Some(&right));
     body.append(&panes);
-    let app = Rc::new(App {
+    let app = Rc::new_cyclic(|weak| App {
+        weak: weak.clone(),
+        panels: Default::default(),
+        illustrations: Default::default(),
         win,
         doc: Default::default(),
         name,
@@ -532,19 +649,17 @@ fn build() -> Rc<App> {
             .iter()
             .find(|(l, r, _)| (*l..*r).contains(&i.offset()))
         {
-            if url.starts_with("https://") || url.starts_with("http://") {
-                if let Err(e) =
-                    gio::AppInfo::launch_default_for_uri(url, gio::AppLaunchContext::NONE)
-                {
-                    a.error(&e.to_string())
-                }
-            } else if url.ends_with(".md") || url.ends_with(".markdown") {
-                if let Some(dir) = a.doc.borrow().path.as_deref().and_then(Path::parent) {
-                    a.open(Some(dir.join(url)))
-                }
-            }
+            a.follow(url);
         }
     });
+    let weak = Rc::downgrade(&app);
+    app.right
+        .hadjustment()
+        .connect_page_size_notify(move |adj| {
+            if let Some(a) = weak.upgrade() {
+                a.layout(adj.page_size() as i32)
+            }
+        });
     app.reader.add_controller(click);
     app.title();
     app.mode(Read);
@@ -588,6 +703,14 @@ fn main() {
         });
     }
     app.win.present();
+    if let Some(anchor) = args
+        .next()
+        .and_then(|s| s.into_string().ok())
+        .filter(|s| !s.is_empty())
+    {
+        let a = app.clone();
+        glib::idle_add_local_once(move || a.jump(&anchor));
+    }
     app.loop_.run();
 }
 
@@ -595,6 +718,14 @@ fn main() {
 mod tests {
     use super::*;
     use std::fs;
+    #[test]
+    fn column_width() {
+        for w in [980, 1320, 1920] {
+            assert_eq!(w - 2 * margin(w), 840)
+        }
+        assert_eq!(margin(880), 61);
+        assert!(margin(440) < margin(880));
+    }
     #[test]
     fn save_and_detect_conflicts() {
         let path = std::env::temp_dir().join(format!("md-{}.md", glib::uuid_string_random()));
@@ -614,17 +745,16 @@ mod tests {
     fn window() {
         gtk::init().unwrap();
         let a = build();
-        a.win.present();
         let path = std::env::temp_dir().join(format!("md-{}.md", glib::uuid_string_random()));
         fs::write(&path, "# Inicio").unwrap();
         a.load(&path);
-        assert!(a.right.is_visible() && !a.left.is_visible());
+        assert!(a.right.property::<bool>("visible") && !a.left.property::<bool>("visible"));
         a.buttons[1].emit_clicked();
-        assert!(!a.right.is_visible() && a.left.is_visible());
+        assert!(!a.right.property::<bool>("visible") && a.left.property::<bool>("visible"));
         a.editor.buffer().set_text("**Cambio**");
         assert!(a.dirty.get());
         a.buttons[2].emit_clicked();
-        assert!(a.right.is_visible() && a.left.is_visible());
+        assert!(a.right.property::<bool>("visible") && a.left.property::<bool>("visible"));
         a.editor.buffer().set_text("## En vivo");
         let ctx = glib::MainContext::default();
         ctx.block_on(glib::timeout_future(Duration::from_millis(500)));
@@ -638,6 +768,12 @@ mod tests {
         let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("Ejemplo.md");
         a.load(&example);
         a.mode(Split);
+        a.editor
+            .buffer()
+            .set_text("|A|B|\n|---|---|\n|X|Y|\n\n~~~rust\nfn main() {}\n~~~");
+        a.refresh();
+        assert_eq!(a.panels.borrow().len(), 2);
+        assert!(a.reader.buffer().start_iter().child_anchor().is_some());
         a.editor.buffer().set_text("![Vista](lectura.png)");
         ctx.block_on(glib::timeout_future(Duration::from_millis(500)));
         assert!(a.reader.buffer().start_iter().paintable().is_some());
