@@ -62,6 +62,6 @@ El modo de medición imprime los milisegundos desde el inicio de la función pri
 
 ```sh
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
-rm -f "$HOME/.local/bin/md" "$data/applications/md.desktop" "$data/icons/hicolor/512x512/apps/md.png"
+rm -f "$HOME/.local/bin/md" "$data/applications/md.desktop" "$data/icons/hicolor/scalable/apps/md.svg"
 update-desktop-database "$data/applications"
 ```
