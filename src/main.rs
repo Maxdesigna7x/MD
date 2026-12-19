@@ -31,6 +31,13 @@ struct Document {
     bom: bool,
 }
 impl Document {
+    fn plain(&self) -> bool {
+        self.path
+            .as_deref()
+            .and_then(Path::extension)
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+    }
+
     fn load(path: &Path) -> Result<(Self, String), String> {
         if !path.is_file() {
             return Err("Selecciona un archivo local.".into());
@@ -150,7 +157,29 @@ impl App {
         self.queue_sync();
         let adj = self.right.vadjustment();
         let pos = adj.value();
-        let (links, images, panels) = render::render(&self.reader, &self.source(), &self.weak);
+        let source = self.source();
+        let plain = self.doc.borrow().plain();
+        self.reader.set_monospace(plain);
+        self.reader
+            .set_pixels_below_lines(if plain { 4 } else { 10 });
+        let (links, images, panels) = if plain {
+            // Preserve literal characters and match line positions in split view.
+            self.reader.buffer().set_text(&source);
+            self.reader.set_cursor_from_name(Some("text"));
+            let mut offset = 0;
+            let anchors = source
+                .split_inclusive('\n')
+                .map(|line| {
+                    let start = offset;
+                    offset += line.chars().count() as i32;
+                    [start, start]
+                })
+                .collect();
+            self.sync.anchors.replace(anchors);
+            (Vec::new(), Vec::new(), Vec::new())
+        } else {
+            render::render(&self.reader, &source, &self.weak)
+        };
         self.links.replace(links);
         self.panels.replace(panels);
         self.illustrations.replace(images);
@@ -256,7 +285,7 @@ impl App {
                 .unwrap_or("")
                 .to_ascii_lowercase()
                 .as_str(),
-            "md" | "markdown" | "mdown"
+            "md" | "markdown" | "mdown" | "txt"
         ) {
             if let Ok(exe) = std::env::current_exe() {
                 let anchor = url.split_once('#').map(|(_, id)| id).unwrap_or("");
@@ -344,7 +373,7 @@ impl App {
             Some(if save {
                 "Guardar como"
             } else {
-                "Abrir Markdown"
+                "Abrir documento"
             }),
             Some(&self.win),
             if save {
@@ -357,7 +386,18 @@ impl App {
         );
         dlg.set_modal(true);
         if save {
-            dlg.set_current_name("Documento.md")
+            let doc = self.doc.borrow();
+            let name = doc
+                .path
+                .as_deref()
+                .and_then(Path::file_name)
+                .and_then(|n| n.to_str())
+                .unwrap_or(if doc.plain() {
+                    "Documento.txt"
+                } else {
+                    "Documento.md"
+                });
+            dlg.set_current_name(name)
         }
         if dlg.run_future().await != Response::Accept {
             return None;
@@ -374,6 +414,7 @@ impl App {
             path = self.choose(true).await
         }
         let Some(path) = path else { return false };
+        let was_plain = self.doc.borrow().plain();
         let result = self.doc.borrow_mut().write(&path, &self.source());
         if let Err(msg) = result {
             self.error(&msg);
@@ -381,6 +422,9 @@ impl App {
         }
         self.dirty.set(false);
         self.title();
+        if was_plain != self.doc.borrow().plain() {
+            self.refresh();
+        }
         true
     }
     async fn confirm(&self) -> bool {
@@ -532,9 +576,9 @@ fn build() -> Rc<App> {
     welcome.set_vexpand(true);
     welcome.set_halign(gtk::Align::Center);
     welcome.append(&icons::icon("mark", 62));
-    let heading = gtk::Label::new(Some("Abrir un documento Markdown"));
+    let heading = gtk::Label::new(Some("Abrir un documento"));
     heading.add_css_class("welcome");
-    let caption = gtk::Label::new(Some("Arrastra un archivo .md aquí o pulsa Ctrl+O."));
+    let caption = gtk::Label::new(Some("Arrastra un archivo .md o .txt aquí o pulsa Ctrl+O."));
     caption.add_css_class("caption");
     let pick = gtk::Button::with_label("Abrir archivo");
     pick.add_css_class("primary");
@@ -846,7 +890,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), "## En vivo");
         a.load(&path);
         assert!(a.mode.get() == Read && !a.dirty.get());
-        fs::remove_file(path).unwrap();
+        fs::remove_file(&path).unwrap();
         let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("Ejemplo.md");
         a.load(&example);
         a.mode(Split);
@@ -888,6 +932,29 @@ mod tests {
             assert_eq!(a.reader.cursor().unwrap().name().as_deref(), Some(name));
         }
         assert!(a.panels.borrow()[0].labels[1].label().contains("href="));
+        let txt = path.with_extension("TXT");
+        let literal =
+            "# Título  \n\n  **café**\t[x](foo)\n![foto](lectura.png)\n| a |\n|---|\n| b |";
+        fs::write(&txt, format!("\u{feff}{}", literal.replace('\n', "\r\n"))).unwrap();
+        a.load(&txt);
+        assert_eq!(a.source(), literal);
+        assert_eq!(b.text(&b.start_iter(), &b.end_iter(), true), literal);
+        assert!(a.links.borrow().is_empty() && a.panels.borrow().is_empty());
+        assert!(a.illustrations.borrow().is_empty());
+        a.mode(Split);
+        a.editor.buffer().set_text("**literal**\n\n  final  ");
+        a.refresh();
+        assert_eq!(b.text(&b.start_iter(), &b.end_iter(), true), a.source());
+        assert!(ctx.block_on(a.save(false)));
+        assert_eq!(
+            fs::read_to_string(&txt).unwrap(),
+            "\u{feff}**literal**\r\n\r\n  final  "
+        );
+        fs::remove_file(txt).unwrap();
+        fs::write(&path, "**literal**").unwrap();
+        a.load(&path);
+        assert_eq!(b.text(&b.start_iter(), &b.end_iter(), true), "literal\n");
+        fs::remove_file(path).unwrap();
         a.win.set_visible(false);
     }
 }

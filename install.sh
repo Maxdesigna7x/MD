@@ -29,14 +29,14 @@ cat >"$launcher" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=MD
-GenericName=Lector de Markdown
-Comment=Leer y editar documentos Markdown
+GenericName=Lector de Markdown y texto plano
+Comment=Leer y editar documentos Markdown y de texto plano
 Exec="$bin" %f
 Icon=md
 Terminal=false
 Categories=Utility;TextEditor;
-Keywords=markdown;lector;texto;
-MimeType=text/markdown;text/x-markdown;
+Keywords=markdown;lector;texto;txt;
+MimeType=text/markdown;text/x-markdown;text/plain;
 StartupWMClass=md
 DESKTOP
 chmod 644 "$launcher"

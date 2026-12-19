@@ -1,6 +1,6 @@
 # MD
 
-Lector y editor de Markdown para Linux, hecho con Rust, GTK4 y pulldown-cmark. Cada archivo se abre en lectura, incluso si el anterior estaba en edición. La ventana usa un tema oscuro con esquinas de 12 px.
+Lector y editor de Markdown y texto plano para Linux, hecho con Rust, GTK4 y pulldown-cmark. Cada archivo se abre en lectura, incluso si el anterior estaba en edición. La ventana usa un tema oscuro con esquinas de 12 px.
 
 La columna de lectura se centra y se limita a 840 px. Los márgenes se reducen con la ventana, también en vista dividida. Prueba [este documento](Prueba.md) para ver tablas y código.
 
@@ -8,7 +8,9 @@ La columna de lectura se centra y se limita a 840 px. Los márgenes se reducen c
 
 ## Uso
 
-Abre un archivo con **Abrir con → MD**, arrástralo a la ventana o ejecuta `md ruta/archivo.md`. Sin argumentos puedes abrir un archivo o pulsar el lápiz para comenzar un documento nuevo.
+Abre un archivo con **Abrir con → MD**, arrástralo a la ventana o ejecuta `md ruta/archivo.md`. También puedes ejecutar `md notas.txt`. Sin argumentos puedes abrir un archivo o pulsar el lápiz para comenzar un documento nuevo.
+
+MD reconoce la extensión `.txt` sin distinguir mayúsculas. Muestra literalmente los símbolos, los espacios, las líneas vacías y las tabulaciones en lectura y vista dividida. Los archivos deben estar en UTF-8. Con **Guardar como** puedes cambiar entre `.txt` y `.md` cambiando la extensión. El texto fuente se conserva y la vista previa se adapta al nuevo formato.
 
 | Atajo | Acción |
 | --- | --- |
@@ -45,7 +47,7 @@ Requiere Rust estable reciente, Cargo, pkg-config y las bibliotecas de desarroll
 ~/.local/bin/md Ejemplo.md
 ```
 
-El instalador registra MD en el menú del usuario y en «Abrir con». Respeta la aplicación predeterminada para Markdown.
+El instalador registra MD en el menú del usuario y en «Abrir con». Respeta las aplicaciones predeterminadas para Markdown y texto plano.
 
 ## Pruebas y rendimiento
 
