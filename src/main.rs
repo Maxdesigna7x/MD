@@ -4,6 +4,7 @@ mod icons;
 mod images;
 mod render;
 mod scroll;
+mod zoom;
 use gtk4::{
     self as gtk, Orientation::Horizontal, ResponseType as Response, gdk, gio, glib, prelude::*,
 };
@@ -107,6 +108,7 @@ fn reading_margins(width: i32) -> (i32, i32) {
     (padding / 2, padding - padding / 2)
 }
 struct App {
+    zoom: zoom::Zoom,
     column_width: Cell<i32>,
     sync: scroll::Sync,
     find: find::Find,
@@ -191,9 +193,7 @@ impl App {
         if self.column_width.replace(column) == column {
             return;
         }
-        for panel in self.panels.borrow().iter() {
-            panel.resize(column)
-        }
+        self.resize_panels();
         self.images.show(
             &self.reader.buffer(),
             self.doc.borrow().path.as_deref(),
@@ -560,6 +560,8 @@ fn build() -> Rc<App> {
     }
     bar.set_center_widget(Some(&modes));
     let end = gtk::Box::new(Horizontal, 3);
+    let zoom = zoom::Zoom::new();
+    end.append(&zoom.bar);
     let find_btn = button("find", "Buscar (Ctrl+F)");
     let save_btn = button("save", "Guardar (Ctrl+S)");
     let min = button("min", "Minimizar");
@@ -601,6 +603,7 @@ fn build() -> Rc<App> {
     panes.set_end_child(Some(&right));
     body.append(&panes);
     let app = Rc::new_cyclic(|weak| App {
+        zoom,
         find,
         column_width: Cell::new(0),
         sync: Default::default(),
@@ -631,6 +634,9 @@ fn build() -> Rc<App> {
         let a = app.clone();
         b.connect_clicked(move |_| f(&a));
     };
+    bind(&app.zoom.less, |a| a.zoom_by(-10));
+    bind(&app.zoom.more, |a| a.zoom_by(10));
+    bind(&app.zoom.reset, |a| a.zoom_by(0));
     app.connect_scroll();
     app.find.connect(&app);
     bind(&find_btn, |a| {
@@ -720,6 +726,9 @@ fn build() -> Rc<App> {
             })
         } else if mods.contains(gdk::ModifierType::CONTROL_MASK) {
             match key {
+                K::plus | K::equal | K::KP_Add => a.zoom_by(10),
+                K::minus | K::KP_Subtract => a.zoom_by(-10),
+                K::_0 | K::KP_0 => a.zoom_by(0),
                 K::_1 => a.mode(Read),
                 K::_2 => a.mode(Edit),
                 K::_3 => a.mode(Split),
@@ -974,6 +983,18 @@ mod tests {
             assert_eq!(a.reader.cursor().unwrap().name().as_deref(), Some(name));
         }
         assert!(a.panels.borrow()[0].labels[1].label().contains("href="));
+        let source = a.source();
+        let before = a.dirty.get();
+        a.zoom.more.emit_clicked();
+        assert_eq!(a.zoom.percent.get(), 110);
+        a.zoom_by(120);
+        assert_eq!(a.zoom.percent.get(), 200);
+        a.zoom.less.emit_clicked();
+        assert_eq!(a.zoom.percent.get(), 190);
+        a.zoom.reset.emit_clicked();
+        assert_eq!(a.zoom.percent.get(), 100);
+        assert_eq!(a.source(), source);
+        assert_eq!(a.dirty.get(), before);
         check_resize(&a);
         let txt = path.with_extension("TXT");
         let literal =

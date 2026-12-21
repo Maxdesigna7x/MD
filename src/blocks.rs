@@ -13,6 +13,7 @@ fn escape(s: &str) -> String {
 
 pub fn table<'a>(align: Vec<Alignment>, events: &mut impl Iterator<Item = Event<'a>>) -> Block {
     let mut rows = Vec::new();
+    let mut linked = false;
     let mut row = Vec::new();
     let mut cell = String::new();
     for e in events {
@@ -27,9 +28,24 @@ pub fn table<'a>(align: Vec<Alignment>, events: &mut impl Iterator<Item = Event<
             Event::Start(Tag::Strikethrough) => cell.push_str("<s>"),
             Event::End(TagEnd::Strikethrough) => cell.push_str("</s>"),
             Event::Start(Tag::Link { dest_url, .. }) => {
+                linked = true;
                 cell.push_str(&format!("<a href=\"{}\">", escape(&dest_url)))
             }
-            Event::End(TagEnd::Link) => cell.push_str("</a>"),
+            Event::End(TagEnd::Link) => {
+                linked = false;
+                cell.push_str("</a>")
+            }
+            Event::Text(t) if !linked => crate::render::web_spans(&t, |part, url| {
+                if let Some(url) = url {
+                    cell.push_str(&format!(
+                        "<a href=\"{}\">{}</a>",
+                        escape(&url),
+                        escape(part)
+                    ))
+                } else {
+                    cell.push_str(&escape(part))
+                }
+            }),
             Event::Text(t) => cell.push_str(&escape(&t)),
             Event::InlineHtml(t) if matches!(t.as_ref(), "<br>" | "<br/>" | "<br />") => {
                 cell.push('\n')

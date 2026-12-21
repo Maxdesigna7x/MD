@@ -28,6 +28,32 @@ impl Page {
     }
 }
 
+// Keep surrounding punctuation out of the clickable range, including
+// unbalanced closing parentheses such as the one in "(https://example.org)".
+pub fn web_spans(text: &str, mut emit: impl FnMut(&str, Option<String>)) {
+    if !text.contains('.') && !text.contains("://") {
+        emit(text, None);
+        return;
+    }
+    let mut finder = linkify::LinkFinder::new();
+    finder
+        .kinds(&[linkify::LinkKind::Url])
+        .url_must_have_scheme(false);
+    for span in finder.spans(text) {
+        let part = span.as_str();
+        let target = if span.kind().is_none() {
+            None
+        } else if part.starts_with("www.") {
+            Some(format!("https://{part}"))
+        } else if part.starts_with("https://") || part.starts_with("http://") {
+            Some(part.to_owned())
+        } else {
+            None
+        };
+        emit(part, target)
+    }
+}
+
 fn parse(source: &str) -> Page {
     let mut p = Page::default();
     let mut stack = Vec::new();
@@ -35,7 +61,9 @@ fn parse(source: &str) -> Page {
 
     let options =
         Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS;
-    let mut events = Parser::new_ext(source, options).into_offset_iter();
+    let mut events = pulldown_cmark::TextMergeWithOffset::new(
+        Parser::new_ext(source, options).into_offset_iter(),
+    );
     let (mut byte, mut chars) = (0, 0);
     while let Some((event, range)) = events.next() {
         if matches!(
@@ -141,7 +169,15 @@ fn parse(source: &str) -> Page {
                     _ => {}
                 }
             }
-            Event::Text(t) => p.push(&t),
+            Event::Text(t) if stack.iter().any(|(_, _, url)| url.is_some()) => p.push(&t),
+            Event::Text(t) => web_spans(&t, |part, url| {
+                let start = p.offset;
+                p.push(part);
+                if let Some(url) = url {
+                    p.spans.push((start, p.offset, "link"));
+                    p.links.push((start, p.offset, url));
+                }
+            }),
             Event::Html(t) | Event::InlineHtml(t) => p.styled(&t, "muted"),
             Event::Code(t) => p.styled(&t, "code"),
             Event::SoftBreak => p.push(" "),
@@ -188,7 +224,7 @@ pub fn styles(buf: &gtk::TextBuffer) {
         tag("italic").style(gtk::pango::Style::Italic),
         tag("strike").strikethrough(true),
         tag("link")
-            .foreground("#abd5ff")
+            .foreground("#71bdff")
             .underline(gtk::pango::Underline::Single),
         tag("code")
             .family("Adwaita Mono,monospace")
@@ -230,6 +266,25 @@ pub fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pasted_urls() {
+        let p = parse(
+            "Café [1] (https://github.com/ZJU4EmbodiedAI/Cheetah). www.example.org y `https://example.net` [https://a.org](https://b.org)",
+        );
+        assert_eq!(p.links.len(), 3);
+        assert_eq!(p.links[0].2, "https://github.com/ZJU4EmbodiedAI/Cheetah");
+        assert_eq!(p.links[0].0, 10);
+        assert_eq!(p.links[1].2, "https://www.example.org");
+        assert_eq!(p.links[2].2, "https://b.org");
+        let p = parse("| Página |\n|---|\n| https://example.org/a_b?q=1&b=2 |");
+        let crate::blocks::Block::Table(_, rows) = &p.blocks[0].1 else {
+            panic!()
+        };
+        assert!(
+            rows[1][0].contains("href=\"https://example.org/a_b?q=1&amp;b=2\""),
+            "{rows:?}"
+        );
+    }
     #[test]
     fn unicode() {
         let p = parse("# Perú 🌵\n\n**Sí** [ir](https://example.org)");

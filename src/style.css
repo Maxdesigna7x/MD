@@ -23,9 +23,12 @@ paned > separator {background:#333; min-width:1px;}
 .table .heading {font-weight:700; background:#222224; color:white;}
 .table .odd {background:#171718;}
 .table .even {background:#1d1d1f;}
-.table link {color:#abd5ff;}
+.table link {color:#71bdff;}
 .snippet {background:#1e1e20; border-radius:7px; padding:14px 16px; font:15px "Adwaita Mono", monospace; color:#e2e2e2;}
 .find {padding:6px 14px; border-bottom:1px solid #292929;}
 .find entry {background:#202022; color:#eee; border:1px solid #383838; border-radius:7px; min-height:30px; padding:0 10px; box-shadow:none;}
 .find entry:focus-within {border-color:#757575;}
 .find label {color:#bbb; font-size:13px;}
+.zoom {background:#242424; border-radius:9px; margin-right:6px;}
+.zoom button {font-size:18px; min-width:28px; min-height:30px;}
+.zoom .percentage {font-size:13px; font-weight:600; min-width:46px; color:#eee; font-feature-settings:"tnum";}

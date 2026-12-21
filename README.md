@@ -18,6 +18,8 @@ MD reconoce la extensión `.txt` sin distinguir mayúsculas. En estos archivos s
 | Ctrl+2 | Escribir |
 | Ctrl+3 | Editar con vista previa en vivo (solo Markdown) |
 | Ctrl+O | Abrir |
+| Ctrl + signo más o menos | Ampliar o reducir el texto |
+| Ctrl+0 | Volver al 100 % |
 | Ctrl+F | Buscar en el documento, incluidas tablas y código |
 | Enter o F3 | Siguiente coincidencia |
 | Mayús+Enter o Mayús+F3 | Coincidencia anterior |
@@ -25,6 +27,12 @@ MD reconoce la extensión `.txt` sin distinguir mayúsculas. En estos archivos s
 | Ctrl+Mayús+S | Guardar como |
 | Esc | Cerrar la búsqueda o, si está oculta, cerrar la ventana |
 | Ctrl+W | Cerrar la ventana |
+
+La barra superior permite ajustar el texto del 60 % al 200 % en pasos del 10 %. Pulsa el porcentaje para volver al 100 %. Cada ventana comienza al 100 %.
+
+En lectura y vista previa, MD convierte direcciones con `https://`, `http://` o `www.` en enlaces, incluso dentro de tablas. Las direcciones en fragmentos de código se conservan como texto.
+
+![Enlaces y zoom de texto](zoom.png)
 
 En la vista dividida, la búsqueda recorre la vista previa. Para buscar la sintaxis Markdown, cambia a escritura.
 
