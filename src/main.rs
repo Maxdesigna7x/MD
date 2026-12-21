@@ -100,10 +100,14 @@ impl Document {
         Ok(())
     }
 }
-fn margin(width: i32) -> i32 {
-    ((width - 840 + 1) / 2).max((width * 7 / 100).max(14))
+// Round the total padding once. With equal margins an odd window width
+// would make the reading column oscillate by one pixel on every step.
+fn reading_margins(width: i32) -> (i32, i32) {
+    let padding = (width - 840).max(width * 14 / 100).max(28).min(width);
+    (padding / 2, padding - padding / 2)
 }
 struct App {
+    column_width: Cell<i32>,
     sync: scroll::Sync,
     find: find::Find,
     weak: std::rc::Weak<App>,
@@ -169,6 +173,7 @@ impl App {
         self.links.replace(links);
         self.panels.replace(panels);
         self.illustrations.replace(images);
+        self.column_width.set(0);
         let w = self.right.hadjustment().page_size() as i32;
         self.layout(if w > 0 { w } else { 880 });
         adj.set_value(pos);
@@ -178,10 +183,14 @@ impl App {
         if width <= 0 {
             return;
         }
-        let side = margin(width);
-        self.reader.set_left_margin(side);
-        self.reader.set_right_margin(side);
-        let column = (width - 2 * side).max(48);
+        let (left, right) = reading_margins(width);
+        self.reader.set_left_margin(left);
+        self.reader.set_right_margin(right);
+        let column = (width - left - right).max(48);
+        // Moving the column does not require remeasuring tables or decoding images.
+        if self.column_width.replace(column) == column {
+            return;
+        }
         for panel in self.panels.borrow().iter() {
             panel.resize(column)
         }
@@ -593,6 +602,7 @@ fn build() -> Rc<App> {
     body.append(&panes);
     let app = Rc::new_cyclic(|weak| App {
         find,
+        column_width: Cell::new(0),
         sync: Default::default(),
         weak: weak.clone(),
         panels: Default::default(),
@@ -841,13 +851,48 @@ fn main() {
 mod tests {
     use super::*;
     use std::fs;
+
+    fn check_resize(a: &App) {
+        let text = (0..100)
+            .map(|i| format!("Párrafo {i}. Los renglones conservan su posición al cambiar el tamaño de la ventana. "))
+            .collect::<String>();
+        a.editor.buffer().set_text(&text);
+        a.mode(Read);
+        let mut previous = None;
+        for width in [998, 999, 1000, 1001, 1080, 997, 998] {
+            a.right.allocate(width, 600, -1, None);
+            let v = &a.reader;
+            let mut line = v.buffer().start_iter();
+            let mut breaks = Vec::new();
+            while v.forward_display_line(&mut line) {
+                breaks.push(line.offset())
+            }
+            let column = v.width() - v.left_margin() - v.right_margin();
+            assert_eq!(v.width(), width);
+            assert_eq!(column, 840);
+            assert!(breaks.len() > 20);
+            if let Some(ref old) = previous {
+                assert!(old == &breaks, "changed wrap at {width}");
+            }
+            previous = Some(breaks);
+        }
+    }
     #[test]
     fn column_width() {
-        for w in [980, 1320, 1920] {
-            assert_eq!(w - 2 * margin(w), 840)
+        let mut old = 0;
+        for w in 1..=4096 {
+            let (left, right) = reading_margins(w);
+            let col = w - left - right;
+            assert!((0..=1).contains(&(col - old)));
+            assert!((left - right).abs() <= 1);
+            assert!(col <= 840);
+            if w >= 977 {
+                assert_eq!(col, 840)
+            }
+            old = col;
         }
-        assert_eq!(margin(880), 61);
-        assert!(margin(440) < margin(880));
+        assert_eq!(reading_margins(880), (61, 62));
+        assert_eq!(reading_margins(440), (30, 31));
     }
     #[test]
     fn save_and_detect_conflicts() {
@@ -929,6 +974,7 @@ mod tests {
             assert_eq!(a.reader.cursor().unwrap().name().as_deref(), Some(name));
         }
         assert!(a.panels.borrow()[0].labels[1].label().contains("href="));
+        check_resize(&a);
         let txt = path.with_extension("TXT");
         let literal =
             "# Título  \n\n  **café**\t[x](foo)\n![foto](lectura.png)\n| a |\n|---|\n| b |";
