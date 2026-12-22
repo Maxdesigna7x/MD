@@ -8,7 +8,7 @@ use std::{
 struct Hit {
     offset: i32,
     end: i32,
-    label: Option<(gtk::Label, u32, u32)>,
+    label: Option<(usize, usize, u32, u32)>,
 }
 
 pub struct Find {
@@ -143,10 +143,10 @@ impl App {
                 // Each embedded cell has its own text. GTK counts characters,
                 // while Pango attributes use UTF-8 byte offsets.
                 let scratch = gtk::TextBuffer::new(None);
-                for panel in self.panels.borrow().iter() {
-                    for l in &panel.labels {
-                        let text = l.text();
-                        scratch.set_text(&text);
+                let plain = gtk::Label::new(None);
+                for (slot, panel) in self.panels.borrow().iter().enumerate() {
+                    panel.each_text(&plain, |cell, text| {
+                        scratch.set_text(text);
                         let offsets: Vec<_> = text
                             .char_indices()
                             .map(|(i, _)| i as u32)
@@ -156,10 +156,10 @@ impl App {
                             hits.push(Hit {
                                 offset: panel.offset,
                                 end: panel.offset + 1,
-                                label: Some((l.clone(), offsets[a as usize], offsets[b as usize])),
+                                label: Some((slot, cell, offsets[a as usize], offsets[b as usize])),
                             })
                         });
-                    }
+                    });
                 }
                 hits.sort_by_key(|hit| hit.offset);
             }
@@ -200,7 +200,8 @@ impl App {
         let v = self.search_view();
         let b = v.buffer();
         let mut start = b.iter_at_offset(hit.offset);
-        if let Some((l, a, z)) = &hit.label {
+        if let Some((slot, cell, a, z)) = &hit.label {
+            let l = self.panels.borrow()[*slot].get(self).labels[*cell].clone();
             let original = l.attributes();
             let attrs = original.as_ref().and_then(|x| x.copy()).unwrap_or_default();
             let mut bg = pango::AttrColor::new_background(0x8080, 0x5050, 0x1818);
@@ -213,7 +214,10 @@ impl App {
             attrs.change(fg);
             f.marked.replace(Some((l.clone(), original)));
             l.set_attributes(Some(&attrs));
-            if scroll && let Some(rect) = l.compute_bounds(v) {
+            if scroll
+                && l.height() > 0
+                && let Some(rect) = l.compute_bounds(v)
+            {
                 let y = l.layout().index_to_pos(*a as i32).y() / pango::SCALE;
                 let adj = self.right.vadjustment();
                 adj.set_value(adj.value() + rect.y() as f64 + y as f64 - adj.page_size() * 0.4);

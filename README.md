@@ -46,6 +46,12 @@ Un punto junto al nombre indica cambios sin guardar. MD pregunta antes de cerrar
 
 Admite texto UTF-8, títulos, listas, tareas, citas, énfasis, enlaces web y a otros documentos Markdown, código y tablas con celdas, alineación y filas alternadas. Los bloques de código de hasta 128 KiB con lenguaje reconocido se resaltan con GtkSourceView. Los enlaces Markdown se abren en otra ventana de MD. Para enlaces HTTP y HTTPS se solicita una ventana nueva en Chrome, Chromium, Brave o Firefox. Otros navegadores usan su configuración predeterminada. El HTML se muestra como texto. Las ilustraciones locales con rutas relativas se cargan en segundo plano si hay un decodificador disponible para PNG, JPEG, GIF o WebP. Los límites por imagen son 24 MiB y 32 megapíxeles. Las imágenes remotas se representan con su texto alternativo. MD no descarga recursos ni deja un proceso residente.
 
+## Documentos largos
+
+Al arrastrar el borde de una ventana o el divisor de un documento pesado, MD conserva el ancho anterior del texto y lo recalcula tras 95 ms sin cambios de ancho. El contenido puede recortarse momentáneamente durante el arrastre. En vista dividida, la actualización de documentos pesados espera 220 ms desde la última edición.
+
+En documentos con más de ocho tablas o bloques de código, MD prepara los bloques cercanos a la vista y estima la altura de los demás. La búsqueda recorre también el contenido pendiente. La altura de desplazamiento puede ajustarse al visitar un bloque por primera vez. El análisis de Markdown sigue abarcando el documento completo.
+
 ## Instalar
 
 Requiere Rust estable reciente, Cargo, pkg-config y las bibliotecas de desarrollo de GTK4 y GtkSourceView 5. En Arch Linux instala Rust y los paquetes `gtk4`, `gtksourceview5`, `pkgconf` y `base-devel`.

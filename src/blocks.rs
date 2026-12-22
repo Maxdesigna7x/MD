@@ -136,7 +136,6 @@ pub struct Panel {
     widget: gtk::Widget,
     columns: i32,
     pub(crate) labels: Vec<gtk::Label>,
-    pub(crate) offset: i32,
 }
 fn label() -> gtk::Label {
     gtk::Label::builder()
@@ -148,14 +147,13 @@ fn label() -> gtk::Label {
         .build()
 }
 impl Panel {
-    pub fn new(offset: i32, block: Block, app: &std::rc::Weak<crate::App>) -> Self {
+    fn new(block: Block, app: &std::rc::Weak<crate::App>) -> Self {
         match block {
             Block::Code(lang, text) => {
                 let l = label();
                 l.add_css_class("snippet");
                 highlight(&l, &lang, &text);
                 Self {
-                    offset,
                     widget: l.clone().upcast(),
                     columns: 0,
                     labels: vec![l],
@@ -198,7 +196,6 @@ impl Panel {
                     }
                 }
                 Self {
-                    offset,
                     widget: gtk::ScrolledWindow::builder()
                         .child(&grid)
                         .propagate_natural_height(true)
@@ -211,9 +208,6 @@ impl Panel {
                 }
             }
         }
-    }
-    pub fn attach(&self, v: &gtk::TextView, anchor: &gtk::TextChildAnchor) {
-        v.add_child_at_anchor(&self.widget, anchor);
     }
     pub fn resize(&self, width: i32) {
         let w = width - 2;
@@ -234,5 +228,82 @@ impl Panel {
                 layout.pixel_size().1 + if self.columns == 0 { 28 } else { 16 },
             );
         }
+    }
+}
+
+// Keep a lightweight row in the text buffer for off-screen blocks. Its
+// estimated height reserves scroll space until the actual widget is needed.
+pub struct Slot {
+    pub offset: i32,
+    host: gtk::Box,
+    block: std::cell::RefCell<Option<Block>>,
+    panel: std::cell::OnceCell<Panel>,
+    measured: std::cell::Cell<(i32, i32)>,
+    pub cells: usize,
+}
+impl Slot {
+    pub fn new(
+        offset: i32,
+        block: Block,
+        view: &gtk::TextView,
+        anchor: &gtk::TextChildAnchor,
+    ) -> Self {
+        let (cells, height) = match &block {
+            Block::Code(_, text) => (1, 28 + text.lines().count().max(1) as i32 * 19),
+            Block::Table(_, rows) => (rows.iter().map(Vec::len).sum(), rows.len() as i32 * 39),
+        };
+        let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        host.set_height_request(height);
+        view.add_child_at_anchor(&host, anchor);
+        Self {
+            offset,
+            host,
+            block: std::cell::RefCell::new(Some(block)),
+            panel: Default::default(),
+            measured: Default::default(),
+            cells,
+        }
+    }
+
+    pub fn get(&self, app: &crate::App) -> &Panel {
+        let panel = self.panel.get_or_init(|| {
+            let p = Panel::new(self.block.take().expect("unbuilt block"), &app.weak);
+            self.host.set_height_request(-1);
+            self.host.append(&p.widget);
+            p
+        });
+        let key = (app.column_width.get(), app.zoom.percent.get());
+        if key.0 > 0 && self.measured.replace(key) != key {
+            panel.resize(key.0)
+        }
+        panel
+    }
+
+    // Search the unmounted source without creating an entire grid of labels.
+    pub fn each_text(&self, scratch: &gtk::Label, mut visit: impl FnMut(usize, &str)) {
+        if let Some(panel) = self.panel.get() {
+            for (i, label) in panel.labels.iter().enumerate() {
+                visit(i, &label.text())
+            }
+            return;
+        }
+        match self.block.borrow().as_ref() {
+            Some(Block::Code(_, text)) => visit(0, text),
+            Some(Block::Table(_, rows)) => {
+                for (i, markup) in rows.iter().flatten().enumerate() {
+                    if markup.contains(['<', '&']) {
+                        scratch.set_markup(markup);
+                        visit(i, &scratch.text());
+                    } else {
+                        visit(i, markup)
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+    #[cfg(test)]
+    pub fn built(&self) -> bool {
+        self.panel.get().is_some()
     }
 }

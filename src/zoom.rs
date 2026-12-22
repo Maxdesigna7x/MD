@@ -72,12 +72,4 @@ impl App {
         self.resize_panels();
         self.queue_sync();
     }
-    pub fn resize_panels(&self) {
-        let column = self.column_width.get();
-        if column > 0 {
-            for panel in self.panels.borrow().iter() {
-                panel.resize(column);
-            }
-        }
-    }
 }

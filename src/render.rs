@@ -240,7 +240,7 @@ pub fn render(
     view: &gtk::TextView,
     source: &str,
     app: &std::rc::Weak<crate::App>,
-) -> (Links, Vec<(i32, String)>, Vec<crate::blocks::Panel>) {
+) -> (Links, Vec<(i32, String)>, Vec<crate::blocks::Slot>) {
     let buf = view.buffer();
     let p = parse(source);
     if let Some(a) = app.upgrade() {
@@ -256,8 +256,7 @@ pub fn render(
         let mut end = buf.iter_at_offset(offset + 1);
         buf.delete(&mut start, &mut end);
         let anchor = buf.create_child_anchor(&mut start);
-        let panel = crate::blocks::Panel::new(offset, block, app);
-        panel.attach(view, &anchor);
+        let panel = crate::blocks::Slot::new(offset, block, view, &anchor);
         panels.push(panel);
     }
     (p.links, p.images, panels)

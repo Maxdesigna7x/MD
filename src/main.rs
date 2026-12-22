@@ -2,6 +2,7 @@ mod blocks;
 mod find;
 mod icons;
 mod images;
+mod reflow;
 mod render;
 mod scroll;
 mod zoom;
@@ -108,12 +109,16 @@ fn reading_margins(width: i32) -> (i32, i32) {
     (padding / 2, padding - padding / 2)
 }
 struct App {
+    preview_dirty: Cell<bool>,
+    read_flow: Rc<reflow::Reflow>,
+    edit_flow: Rc<reflow::Reflow>,
     zoom: zoom::Zoom,
     column_width: Cell<i32>,
     sync: scroll::Sync,
     find: find::Find,
     weak: std::rc::Weak<App>,
-    panels: RefCell<Vec<blocks::Panel>>,
+    panels: RefCell<Vec<blocks::Slot>>,
+    panels_queued: Cell<bool>,
     illustrations: RefCell<Vec<(i32, String)>>,
     win: gtk::Window,
     name: gtk::Label,
@@ -172,6 +177,13 @@ impl App {
         } else {
             render::render(&self.reader, &self.source(), &self.weak)
         };
+        self.preview_dirty.set(false);
+        self.read_flow.heavy.set(
+            self.reader.buffer().char_count() > 32_000
+                || panels.len() > 8
+                || panels.iter().map(|p| p.cells).sum::<usize>() > 48
+                || !images.is_empty(),
+        );
         self.links.replace(links);
         self.panels.replace(panels);
         self.illustrations.replace(images);
@@ -327,6 +339,10 @@ impl App {
         let prev = self.mode.replace(m);
         let empty =
             self.doc.borrow().path.is_none() && self.editor.buffer().char_count() == 0 && m == Read;
+        if prev != m {
+            self.read_flow.reset();
+            self.edit_flow.reset();
+        }
         self.welcome.set_visible(empty);
         self.panes.set_visible(!empty);
         self.left.set_visible(m != Read);
@@ -344,10 +360,13 @@ impl App {
             self.enter_split(prev);
             self.panes.set_position(self.win.width().max(600) / 2)
         }
-        if (prev != m && m != Edit) || self.pending.borrow().is_some() {
-            self.refresh()
-        }
-        if m == Edit {
+        if m != Edit && self.preview_dirty.get() {
+            self.refresh();
+        } else {
+            if let Some(id) = self.pending.take() {
+                id.remove()
+            }
+
             self.search(false)
         }
         if m != Read {
@@ -454,6 +473,8 @@ impl App {
     fn load(&self, path: &Path) {
         match Document::load(path) {
             Ok((d, text)) => {
+                self.read_flow.reset();
+                self.edit_flow.reset();
                 self.doc.replace(d);
                 let buf = self.editor.buffer();
                 buf.set_enable_undo(false);
@@ -599,16 +620,22 @@ fn build() -> Rc<App> {
     let (left, editor) = pane(true);
     let (right, reader) = pane(false);
     let panes = gtk::Paned::new(Horizontal);
-    panes.set_start_child(Some(&left));
-    panes.set_end_child(Some(&right));
+    let read_flow = Rc::new(reflow::Reflow::default());
+    let edit_flow = Rc::new(reflow::Reflow::default());
+    panes.set_start_child(Some(&edit_flow.wrap(&left)));
+    panes.set_end_child(Some(&read_flow.wrap(&right)));
     body.append(&panes);
     let app = Rc::new_cyclic(|weak| App {
         zoom,
         find,
+        preview_dirty: Cell::new(false),
+        read_flow,
+        edit_flow,
         column_width: Cell::new(0),
         sync: Default::default(),
         weak: weak.clone(),
         panels: Default::default(),
+        panels_queued: Cell::new(false),
         illustrations: Default::default(),
         win,
         doc: Default::default(),
@@ -637,6 +664,18 @@ fn build() -> Rc<App> {
     bind(&app.zoom.less, |a| a.zoom_by(-10));
     bind(&app.zoom.more, |a| a.zoom_by(10));
     bind(&app.zoom.reset, |a| a.zoom_by(0));
+    let weak = app.weak.clone();
+    app.right.vadjustment().connect_value_changed(move |_| {
+        if let Some(a) = weak.upgrade() {
+            a.queue_panels()
+        }
+    });
+    let weak = app.weak.clone();
+    app.right.vadjustment().connect_changed(move |_| {
+        if let Some(a) = weak.upgrade() {
+            a.queue_panels()
+        }
+    });
     app.connect_scroll();
     app.find.connect(&app);
     bind(&find_btn, |a| {
@@ -663,7 +702,9 @@ fn build() -> Rc<App> {
         b.connect_clicked(move |_| a.mode(m));
     }
     let a = app.clone();
-    app.editor.buffer().connect_changed(move |_| {
+    app.editor.buffer().connect_changed(move |buf| {
+        a.preview_dirty.set(true);
+        a.edit_flow.heavy.set(buf.char_count() > 32_000);
         if !a.dirty.replace(true) {
             a.title()
         }
@@ -676,7 +717,7 @@ fn build() -> Rc<App> {
             }
             let other = a.clone();
             a.pending.replace(Some(glib::timeout_add_local_once(
-                Duration::from_millis(85),
+                Duration::from_millis(if a.read_flow.heavy.get() { 220 } else { 85 }),
                 move || {
                     other.pending.take();
                     other.follow_edit();
@@ -921,6 +962,9 @@ mod tests {
     #[ignore = "requiere sesión gráfica"]
     fn window() {
         gtk::init().unwrap();
+        gtk::Settings::default()
+            .unwrap()
+            .set_gtk_enable_animations(false);
         let a = build();
         let path = std::env::temp_dir().join(format!("md-{}.md", glib::uuid_string_random()));
         fs::write(&path, "# Inicio").unwrap();
@@ -982,7 +1026,11 @@ mod tests {
             a.hover(Some(point(offset)));
             assert_eq!(a.reader.cursor().unwrap().name().as_deref(), Some(name));
         }
-        assert!(a.panels.borrow()[0].labels[1].label().contains("href="));
+        assert!(
+            a.panels.borrow()[0].get(&a).labels[1]
+                .label()
+                .contains("href=")
+        );
         let source = a.source();
         let before = a.dirty.get();
         a.zoom.more.emit_clicked();
@@ -996,6 +1044,7 @@ mod tests {
         assert_eq!(a.source(), source);
         assert_eq!(a.dirty.get(), before);
         check_resize(&a);
+        reflow::check(&a);
         let txt = path.with_extension("TXT");
         let literal =
             "# Título  \n\n  **café**\t[x](foo)\n![foto](lectura.png)\n| a |\n|---|\n| b |";
