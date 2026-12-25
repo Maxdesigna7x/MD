@@ -93,7 +93,7 @@ pub fn button(kind: &'static str, tip: &str) -> gtk::Button {
     let b = gtk::Button::builder()
         .tooltip_text(tip)
         .focus_on_click(false)
-        .child(&icon(kind, 19))
+        .child(&icon(kind, 17))
         .build();
     b.update_property(&[gtk::accessible::Property::Label(tip)]);
     b
