@@ -62,8 +62,6 @@ jobs:
           set -euo pipefail
           mkdir -p entregas
           base="${GITHUB_REPOSITORY#*/}-$TAG"
-          sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libgtksourceview-5-dev pkg-config
           cargo test --locked --release
           cargo build --locked --release
           mkdir "$base"

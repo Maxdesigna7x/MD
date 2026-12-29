@@ -1,6 +1,6 @@
 # MD
 
-Lector y editor de Markdown y texto plano para Linux, hecho con Rust, GTK4 y pulldown-cmark. Los archivos Markdown se abren en lectura y los de texto plano se abren directamente en escritura. La ventana usa un tema oscuro con esquinas de 12 px.
+Lector y editor de Markdown y texto plano para Linux, hecho en Rust puro con motor gráfico propio sobre Wayland (`md-wayland`) y `pulldown-cmark`, sin dependencias de GTK4, GtkSourceView, Cairo, Pango ni GLib. Los archivos Markdown se abren en lectura y los de texto plano se abren directamente en escritura. La ventana usa un tema oscuro con esquinas redondeadas de 12 px y contorno exterior sutil.
 
 La columna de lectura se centra y se limita a 840 px. Los márgenes se reducen con la ventana, también en vista dividida. Prueba [este documento](Prueba.md) para ver tablas y código.
 
@@ -42,9 +42,9 @@ En vista dividida, desplazar cualquiera de los dos paneles mueve el otro hasta e
 
 ![Edición y vista previa](dividida.png)
 
-Un punto junto al nombre indica cambios sin guardar. MD pregunta antes de cerrar o reemplazar el documento y comprueba la versión del archivo al guardar mediante GIO.
+Un punto junto al nombre indica cambios sin guardar. MD pregunta antes de cerrar o reemplazar el documento y comprueba modificaciones externas del archivo al guardar. Los diálogos de Abrir y Guardar como utilizan el explorador de archivos nativo del sistema mediante XDG Desktop Portal (`org.freedesktop.portal.FileChooser`).
 
-Admite texto UTF-8, títulos, listas, tareas, citas, énfasis, enlaces web y a otros documentos Markdown, código y tablas con celdas, alineación y filas alternadas. Los bloques de código de hasta 128 KiB con lenguaje reconocido se resaltan con GtkSourceView. Los enlaces Markdown se abren en otra ventana de MD. Para enlaces HTTP y HTTPS se solicita una ventana nueva en Chrome, Chromium, Brave o Firefox. Otros navegadores usan su configuración predeterminada. El HTML se muestra como texto. Las ilustraciones locales con rutas relativas se cargan en segundo plano si hay un decodificador disponible para PNG, JPEG, GIF o WebP. Los límites por imagen son 24 MiB y 32 megapíxeles. Las imágenes remotas se representan con su texto alternativo. MD no descarga recursos ni deja un proceso residente.
+Admite texto UTF-8, títulos, listas, tareas, citas, énfasis, enlaces web y a otros documentos Markdown, código y tablas con celdas, alineación y filas alternadas, además de menú contextual con clic derecho y selección de texto en lectura y edición. Los bloques de código de hasta 128 KiB con lenguaje reconocido se resaltan mediante un resaltador ligero integrado en Rust con paleta Adwaita oscura. Los enlaces Markdown se abren en otra ventana de MD. Los enlaces HTTP y HTTPS se abren con el navegador predeterminado. El HTML se muestra como texto. Las ilustraciones locales con rutas relativas se cargan en segundo plano para PNG, JPEG, GIF o WebP (límites por imagen: 24 MiB y 32 megapíxeles). Las imágenes remotas se representan con su texto alternativo. MD no descarga recursos ni deja un proceso residente.
 
 ## Documentos largos
 
@@ -54,7 +54,7 @@ En documentos con más de ocho tablas o bloques de código, MD prepara los bloqu
 
 ## Instalar
 
-Requiere Rust estable reciente, Cargo, pkg-config y las bibliotecas de desarrollo de GTK4 y GtkSourceView 5. En Arch Linux instala Rust y los paquetes `gtk4`, `gtksourceview5`, `pkgconf` y `base-devel`.
+Solo requiere Rust estable reciente y Cargo (sin dependencias de GTK4 ni GtkSourceView).
 
 ```sh
 ./install.sh
@@ -67,12 +67,10 @@ El instalador registra MD en el menú del usuario y en «Abrir con». Respeta la
 
 ```sh
 cargo test --locked --release
-# Con sesión gráfica, incluir la prueba de la ventana
-cargo test --locked --release -- --include-ignored
 ~/.local/bin/md --bench Ejemplo.md
 ```
 
-El modo de medición imprime los milisegundos desde el inicio de la función principal hasta el primer cuadro de GTK y sale. Excluye la carga previa del ejecutable, la presentación posterior del compositor y las imágenes que terminen de cargar después del primer cuadro. MD usa Cairo por defecto y respeta la variable GSK_RENDERER.
+El modo de medición imprime los milisegundos desde el inicio de la función principal hasta el primer cuadro enviado a Wayland y sale.
 
 ## Desinstalar
 
