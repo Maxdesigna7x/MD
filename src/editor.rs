@@ -448,20 +448,46 @@ impl Editor {
         self.scroll_y = self.scroll_y.clamp(0.0, max_s);
     }
 
-    pub fn hit_test(&self, pane: Rect, mx: i32, my: i32) -> usize {
-        if self.lines.is_empty() {
-            return 0;
-        }
+    fn hit_line(&self, pane: Rect, mx: i32, my: i32) -> Option<(&VisualLine, f32)> {
         let doc_y = (my - pane.1) as f32 + self.scroll_y;
-        let idx = self
-            .lines
-            .partition_point(|l| l.y + l.h < doc_y)
-            .min(self.lines.len() - 1);
-        let l = &self.lines[idx];
-        let rel_x = (mx - pane.0 - 36).max(0) as f32;
-        let col = (rel_x / self.char_w).round() as usize;
-        let len = l.char_end.saturating_sub(l.char_start);
-        l.char_start + col.min(len)
+        let idx = self.lines.partition_point(|l| l.y + l.h < doc_y);
+        let line = self.lines.get(idx).or_else(|| self.lines.last())?;
+        Some((line, (mx - pane.0 - 36) as f32 / self.char_w))
+    }
+
+    pub fn hit_test(&self, pane: Rect, mx: i32, my: i32) -> usize {
+        let Some((line, col)) = self.hit_line(pane, mx, my) else {
+            return 0;
+        };
+        line.char_start + (col.round() as usize).min(line.char_end - line.char_start)
+    }
+
+    pub fn select_word_at(&mut self, pane: Rect, mx: i32, my: i32) -> bool {
+        let Some((line, col)) = self.hit_line(pane, mx, my) else {
+            return false;
+        };
+        let y = (my - pane.1) as f32 + self.scroll_y;
+        if col < 0.0 || y < line.y || y >= line.y + line.h {
+            return false;
+        }
+        // Hit the character cell, not the nearest insertion point.
+        let pos = line.char_start + col.floor() as usize;
+        let chars = &self.chars_cache;
+        let word = |c: char| c.is_alphanumeric() || unicode_ident::is_xid_continue(c);
+        if pos >= line.char_end || !chars.get(pos).copied().is_some_and(word) {
+            return false;
+        }
+        let mut start = pos;
+        let mut end = pos + 1;
+        while start > 0 && word(chars[start - 1]) {
+            start -= 1;
+        }
+        while end < chars.len() && word(chars[end]) {
+            end += 1;
+        }
+        self.anchor = start;
+        self.cursor = end;
+        true
     }
 
     pub fn y_for_char(&self, ch: usize) -> f32 {

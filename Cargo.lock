@@ -310,6 +310,7 @@ dependencies = [
  "linkify",
  "md-wayland",
  "pulldown-cmark",
+ "unicode-ident",
 ]
 
 [[package]]

@@ -16,6 +16,7 @@ MD reconoce la extensión `.txt` sin distinguir mayúsculas. En estos archivos s
 | --- | --- |
 | Ctrl+1 | Leer (solo Markdown) |
 | Ctrl+2 | Escribir |
+| Doble clic sobre una palabra | Seleccionar la palabra completa en escritura o en el panel de edición de la vista dividida |
 | Ctrl+3 | Editar con vista previa en vivo (solo Markdown) |
 | Ctrl+O | Abrir |
 | Ctrl + signo más o menos | Ampliar o reducir el texto |

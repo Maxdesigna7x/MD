@@ -59,6 +59,7 @@ enum FocusTarget {
 struct MdApp {
     doc: Document,
     editor: Editor,
+    last_editor_click: Option<(Instant, i32, i32)>,
     parsed: ParsedDoc,
     layout: ReaderLayout,
     mode: Mode,
@@ -118,6 +119,7 @@ impl MdApp {
         Self {
             doc: Document::default(),
             editor: Editor::default(),
+            last_editor_click: None,
             parsed: ParsedDoc::default(),
             layout: ReaderLayout::default(),
             mode: Mode::Read,
@@ -1035,6 +1037,10 @@ impl App for MdApp {
         let body = self.body_rect(u);
         let (left_pane, right_pane, split_x) = self.panes(u);
 
+        let previous_click = match event {
+            Input::Motion | Input::Button(272, false) => None,
+            _ => self.last_editor_click.take(),
+        };
         match event {
             Input::CloseRequest => {
                 self.request_close(u);
@@ -1068,6 +1074,9 @@ impl App for MdApp {
                 if self.editor.dragging {
                     if let Some(lp) = left_pane {
                         self.editor.cursor = self.editor.hit_test(lp, mx, my);
+                        if self.editor.cursor != self.editor.anchor {
+                            self.last_editor_click = None;
+                        }
                         u.dirty();
                     }
                     return;
@@ -1289,12 +1298,21 @@ impl App for MdApp {
                 if let Some(lp) = left_pane.filter(|r| r.has(mx, my)) {
                     self.reader_focused = false;
                     self.reader_sel = None;
-                    let pos = self.editor.hit_test(lp, mx, my);
-                    self.editor.cursor = pos;
-                    if !u.shift() {
-                        self.editor.anchor = pos;
+                    let double_click = !u.shift() && previous_click.is_some_and(|(time, x, y)| {
+                        now.duration_since(time) <= Duration::from_millis(400)
+                            && x.abs_diff(mx) <= 5 && y.abs_diff(my) <= 5
+                    });
+                    if double_click && self.editor.select_word_at(lp, mx, my) {
+                        self.editor.dragging = false;
+                    } else {
+                        let pos = self.editor.hit_test(lp, mx, my);
+                        self.editor.cursor = pos;
+                        if !u.shift() {
+                            self.editor.anchor = pos;
+                            self.last_editor_click = Some((now, mx, my));
+                        }
+                        self.editor.dragging = true;
                     }
-                    self.editor.dragging = true;
                     u.dirty();
                     return;
                 }
@@ -2155,5 +2173,55 @@ mod tests {
         assert_eq!(ed.text, "Hola querido mundo\nCafé y té");
         let hits = ed.search("CAFÉ");
         assert_eq!(hits.len(), 1);
+    }
+
+    #[test]
+    fn double_click_selects_word_in_both_editors() {
+        let mut font = md_wayland::paint::FontAtlas::new();
+        let width = font.advance('M', Face::Mono, 15.0, 1).max(4.0);
+        let mut ui = Ui {
+            width: 900,
+            height: 600,
+            scale: 1,
+            cursor: (0, 0),
+            cursor_kind: CursorKind::Default,
+            mods: 0,
+            max: false,
+            quit: false,
+            redraw: false,
+            action: Action::None,
+            min: (320, 240),
+            focus: true,
+        };
+        for mode in [Mode::Edit, Mode::Split] {
+            let mut app = MdApp::new();
+            app.mode = mode;
+            app.editor.set_text("**canción**, otra");
+            let pane = app.panes(&ui).0.unwrap();
+            app.editor.ensure_layout(&mut font, pane.2, 100, 1);
+            // Right half of the last letter, where a single click lands after it.
+            ui.cursor = (pane.0 + 36 + (8.8 * width) as i32, pane.1 + 30);
+            ui.mods = 0;
+            let click = |app: &mut MdApp, ui: &mut Ui| {
+                app.input(ui, Input::Button(272, true));
+                app.input(ui, Input::Motion);
+                app.input(ui, Input::Button(272, false));
+            };
+            click(&mut app, &mut ui);
+            assert_eq!(app.editor.cursor, 9);
+            assert_eq!(app.editor.selection_range(), None);
+            app.last_editor_click.as_mut().unwrap().0 -= Duration::from_secs(1);
+            click(&mut app, &mut ui);
+            assert_eq!(app.editor.selection_range(), None);
+            ui.cursor.0 -= 1;
+            click(&mut app, &mut ui);
+            assert_eq!(app.editor.selected_text().as_deref(), Some("canción"));
+            assert!(!app.dirty);
+            click(&mut app, &mut ui);
+            assert_eq!(app.editor.selection_range(), None);
+            ui.mods = 1;
+            click(&mut app, &mut ui);
+            assert_eq!(app.editor.selection_range(), None);
+        }
     }
 }
